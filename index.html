@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Midnight vinyl player</title>
+<meta name="claude:search" content="A vinyl-style music player for your own FLAC files. Add songs or a whole folder, pick an album from the crate, drop the needle and drag the tonearm to seek. The whole scene is moving ASCII art: a bedroom at midnight with a warm yellow lamp, rain at the window, a sleepy cat and a spinning record that shows the album cover. Also called a turntable, record player, lossless or hi-res audio player.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A midnight room, a warm lamp and a record player for FLAC. Everything is moving ASCII art.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23170c07' stroke='%23ffc34d' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ffc34d'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#170c07;--ink:#ffe2b0;--soft:#c99a66;--lamp:#ffc34d;--line:#4d2c18;--lift:#26140b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Courier Prime",ui-monospace,Menlo,Consolas,monospace;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;min-height:44px;padding:0 8px;cursor:pointer;border-radius:4px}
+button:hover{color:var(--lamp)}
+button[aria-pressed=true]{color:var(--lamp);text-decoration:underline;text-underline-offset:5px}
+:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+.wrap{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#room{position:relative;max-width:1500px;margin:auto}
+#scene{display:block;width:100%;touch-action:pan-y}
+#drop{position:fixed;inset:0;z-index:5;background:#170c07e6;display:grid;place-items:center;font-size:24px;color:var(--lamp)}
+</style>
+<main>
+<h1 class="sr">Midnight vinyl player</h1>
+<div id="room"><canvas id="scene" role="img" aria-label="ASCII art of a bedroom at midnight: a yellow lamp, rain at the window, a sleepy cat, and a record on a turntable"></canvas></div>
+
+<style>
+#now{text-align:center;padding-block:14px 8px}
+#title{font-size:clamp(24px,4vw,36px);line-height:1.1;margin:0;overflow-wrap:anywhere;text-wrap:balance}
+#by{margin:6px 0 0;color:var(--ink)}#spec{margin:2px 0 0;color:var(--soft);font-size:15px}
+#seekrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;max-width:820px;margin:10px auto 0}
+.bar{position:relative;height:44px;display:grid;align-items:center}
+.bar span{white-space:pre;overflow:hidden;color:var(--lamp);pointer-events:none;text-align:left}
+.bar input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.bar:focus-within{outline:2px solid var(--lamp);border-radius:4px}
+.row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 8px}
+#play{font-size:22px;font-weight:700;color:var(--bg);background:var(--lamp);padding:3px 22px 0;min-height:52px;min-width:116px}
+#play:hover{background:#ffd77f}
+@media(max-width:560px){#shuffle,#repeat{order:1}#next,#prev{padding:0 4px}}
+.vol{width:210px;grid-template-columns:auto 1fr;gap:8px}
+.vol label{color:var(--soft)}
+.vol input{left:62px;width:calc(100% - 62px)}
+</style>
+<section id="now" class="wrap" aria-label="Now playing">
+  <p id="title">Put a record on</p>
+  <p id="by">Add your FLAC files and the needle drops.</p>
+  <p id="spec"></p>
+  <div id="seekrow"><span id="t0">0:00</span><div class="bar"><span id="seekt" aria-hidden="true"></span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek"></div><span id="t1">0:00</span></div>
+  <div class="row">
+    <button id="shuffle" aria-pressed="false">shuffle</button>
+    <button id="prev">[&lt;&lt; prev]</button>
+    <button id="play">play</button>
+    <button id="next">[next &gt;&gt;]</button>
+    <button id="repeat" aria-pressed="false">repeat off</button>
+  </div>
+  <div class="row">
+    <div class="bar vol"><label for="vol">volume</label><span id="volt" aria-hidden="true"></span><input id="vol" type="range" min="0" max="100" value="85"></div>
+    <button id="speed" title="45 plays faster and higher, like a real record on the wrong speed">33 rpm</button>
+    <button id="rain" aria-pressed="false">rain sound</button>
+    <button id="crackle" aria-pressed="false">vinyl crackle</button>
+    <button id="lamp" aria-pressed="true">lamp</button>
+  </div>
+</section>
+
+<style>
+#shelf{padding-block:20px 90px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px dashed var(--line);padding-top:20px}
+.tools .add{border:1px solid var(--lamp);color:var(--lamp);padding:0 16px}.tools .add:hover{background:var(--lamp);color:var(--bg)}
+#q{flex:1 1 180px;height:44px;background:var(--lift);border:1px solid var(--line);border-radius:4px;padding:0 12px}
+#q::placeholder{color:var(--soft)}
+#sort{height:44px;background:var(--lift);border:1px solid var(--line);border-radius:4px;padding:0 8px}
+#note{color:var(--lamp);margin:12px 0 0;min-height:24px}
+#note button{text-decoration:underline}
+.crate{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;padding:8px 4px 16px}
+.crate button{flex:none;width:148px;padding:4px;text-align:left;scroll-snap-align:start;line-height:1.3}
+.crate button[aria-pressed=true]{text-decoration:none;background:var(--lift)}
+.crate canvas{display:block;width:140px;height:140px;background:#0f0704}
+.crate b,.crate small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crate b{margin-top:8px}.crate small{color:var(--soft);font-size:14px}
+#shelf h2{font-size:20px;margin:14px 0 2px}#shelf h2 small{color:var(--soft);font-weight:400;font-size:15px}
+#list{list-style:none;margin:0;padding:0}
+#list li{display:grid;grid-template-columns:minmax(0,1fr) 44px;border-bottom:1px dashed var(--line)}
+#list .t{display:grid;grid-template-columns:2ch minmax(0,1.5fr) minmax(0,1fr) auto 6ch;gap:4px 14px;align-items:center;text-align:left;padding:10px 4px}
+#list .t>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list .a,#list .f,#list .d{color:var(--soft);font-size:15px}#list .d{text-align:right}
+#list .on .t{color:var(--lamp);font-weight:700}
+#list .x{color:var(--soft);padding:0}
+#empty{color:var(--soft);max-width:62ch}
+@media(max-width:640px){#list .t{grid-template-columns:2ch minmax(0,1fr) 6ch}#list .a{grid-area:2/2}#list .f{display:none}#list .d{grid-area:1/3}}
+</style>
+<section id="shelf" class="wrap" aria-label="Your records">
+  <div class="tools">
+    <button class="add" id="addf">+ add songs</button><button class="add" id="addd">+ add folder</button>
+    <input id="q" type="search" placeholder="Search your songs" aria-label="Search your songs">
+    <select id="sort" aria-label="Sort songs"><option value="album">By album</option><option value="title">By title</option><option value="artist">By artist</option><option value="added">Newest first</option></select>
+    <input id="files" type="file" multiple accept=".flac,audio/*" hidden><input id="dir" type="file" webkitdirectory multiple hidden>
+  </div>
+  <p id="note" role="status"></p>
+  <h2 id="househ" hidden>Adief's records</h2>
+  <div id="house" class="crate"></div>
+  <h2 id="mineh" hidden>Your records <small>your files stay in this browser, only you can hear them</small></h2>
+  <div id="crate" class="crate"></div>
+  <p id="empty">The crate is empty. Add FLAC songs, pick a whole album folder, or drop files anywhere on this page. Titles, covers and quality are read from the files. Everything stays in this browser on this device; nothing is uploaded.</p>
+  <ul id="list"></ul>
+</section>
+</main>
+<div id="drop" hidden>[ drop the record here ]</div>
+<audio id="au"></audio>
+
+<script>
+{
+const $=i=>document.getElementById(i), au=$('au'), TAU=Math.PI*2;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const mmss=s=>{s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('mv:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('mv:'+k,JSON.stringify(v))}catch{}}};
+
+/* ---------- saved library (IndexedDB, this browser only) ---------- */
+const dbp=new Promise(r=>{try{const q=indexedDB.open('midnight-vinyl',1);q.onupgradeneeded=()=>q.result.createObjectStore('tracks',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
+const dbDo=async(mode,fn)=>{const db=await dbp;if(!db)throw Error('no storage');return new Promise((ok,no)=>{const tx=db.transaction('tracks',mode),q=fn(tx.objectStore('tracks'));tx.oncomplete=()=>ok(q.result);tx.onerror=tx.onabort=()=>no(tx.error)})};
+
+/* ---------- FLAC tags ---------- */
+async function readFlac(f){
+  const buf=async(a,n)=>new DataView(await f.slice(a,a+n).arrayBuffer());
+  const str=(d,o,n)=>new TextDecoder().decode(new Uint8Array(d.buffer,o,n));
+  let p=0,d=await buf(0,10);
+  if(d.byteLength<10)return null;
+  if(str(d,0,3)==='ID3')p=10+(d.getUint8(6)<<21|d.getUint8(7)<<14|d.getUint8(8)<<7|d.getUint8(9));
+  if(str(await buf(p,4),0,4)!=='fLaC')return null;
+  p+=4;const m={tags:{}};
+  for(let last=false;!last&&p+4<=f.size;){
+    const h=(await buf(p,4)).getUint32(0),type=h>>>24&127,len=h&0xffffff;last=h>>>31===1;p+=4;
+    if(type===0){const b=await buf(p,18),v=b.getUint32(10);m.rate=v>>>12;m.ch=(v>>>9&7)+1;m.bits=(v>>>4&31)+1;const n=(v&15)*2**32+b.getUint32(14);m.duration=m.rate?n/m.rate:0}
+    else if(type===4)try{const b=await buf(p,len);let o=4+b.getUint32(0,true);let n=b.getUint32(o,true);o+=4;
+      while(n--){const l=b.getUint32(o,true),s=str(b,o+4,l),i=s.indexOf('=');o+=4+l;const k=s.slice(0,i).toUpperCase();m.tags[k]??=s.slice(i+1)}}catch{}
+    else if(type===6)try{const b=await buf(p,len),kind=b.getUint32(0);let o=4;const ml=b.getUint32(o),mime=str(b,o+4,ml);o+=4+ml;o+=4+b.getUint32(o)+16;const n=b.getUint32(o);
+      if(!m.art||kind===3)m.art=new Blob([new Uint8Array(b.buffer,o+4,n)],{type:/^image\//.test(mime)?mime:'image/jpeg'})}catch{}
+    p+=len;
+  }
+  return m;
+}
+
+/* ---------- state ---------- */
+let tracks=[],view=[],queue=[],cur=null,album=null,undo=null,url=null,pick=0;
+let shuffle=store.get('shuffle',false),repeat=store.get('repeat','off'),fast=false,lampOn=store.get('lamp',true);
+const isAudio=f=>/\.(flac|mp3|wav|ogg|opus|m4a|aac)$/i.test(f.name)||/^audio\//.test(f.type);
+const byNo=(a,b)=>a.disc-b.disc||a.no-b.no||a.title.localeCompare(b.title,undefined,{numeric:true});
+const sorts={album:(a,b)=>a.album.localeCompare(b.album)||byNo(a,b),title:(a,b)=>a.title.localeCompare(b.title),artist:(a,b)=>a.artist.localeCompare(b.artist)||a.album.localeCompare(b.album)||byNo(a,b),added:(a,b)=>b.added-a.added||byNo(a,b)};
+const count=n=>n+(n===1?' song':' songs');
+const akey=t=>(t.remote?'house\n':'')+t.album+'\n'+t.albumArtist;
+function note(msg,label,fn){$('note').replaceChildren(msg);if(label)$('note').append(' ',el('button',{textContent:label,onclick:fn}))}
+
+async function addFiles(files){
+  files=[...files];const songs=files.filter(isAudio),dirOf=f=>(f.webkitRelativePath||f._p||'').replace(/[^/]*$/,'');
+  if(!songs.length){if(files.length)note('No audio files in there. Try .flac files.');return}
+  const covers={};for(const f of files)if(/^(cover|folder|front|album)\.(jpe?g|png|webp)$/i.test(f.name))covers[dirOf(f)]=f;
+  let added=0,dup=0,unsaved=0,n=0;const now=Date.now();
+  for(const f of songs){
+    note(`Reading ${++n} of ${songs.length}: ${f.name}`);
+    const id=f.name+'|'+f.size;if(tracks.some(t=>t.id===id)){dup++;continue}
+    let m=null;try{m=await readFlac(f)}catch{}
+    const g=m?.tags??{},base=f.name.replace(/\.[^.]+$/,''),num=base.match(/^(\d{1,3})[\s._-]+(.+)/);
+    const t={id,title:g.TITLE||(num?num[2]:base),artist:g.ARTIST||'Unknown artist',album:g.ALBUM||'Loose records',no:parseInt(g.TRACKNUMBER)||(num?+num[1]:0),disc:parseInt(g.DISCNUMBER)||1,
+      duration:m?.duration||0,rate:m?.rate||0,bits:m?.bits||0,kind:m?'FLAC':f.name.split('.').pop().toUpperCase(),art:m?.art||covers[dirOf(f)]||null,file:f,added:now};
+    t.albumArtist=g.ALBUMARTIST||g['ALBUM ARTIST']||(g.ALBUM?t.artist:'');
+    tracks.push(t);added++;
+    try{await dbDo('readwrite',s=>s.put(t))}catch{unsaved++}
+  }
+  navigator.storage?.persist?.().catch(()=>{});
+  note(`${added} ${added===1?'song':'songs'} added.`+(dup?` ${dup} already here.`:'')+(unsaved?` ${unsaved} could not be saved in this browser (storage full or blocked), so they stay only until you close the page.`:''));
+  draw();if(!cur&&added)load(view[0],false);
+}
+
+/* ---------- lists ---------- */
+function draw(){
+  const q=$('q').value.trim().toLowerCase(),groups=new Map();
+  for(const t of [...tracks].sort(sorts.album)){const k=akey(t);groups.has(k)?groups.get(k).push(t):groups.set(k,[t])}
+  if(album&&!groups.has(album))album=null;
+  view=tracks.filter(t=>(!album||akey(t)===album)&&(!q||(t.title+' '+t.artist+' '+t.album).toLowerCase().includes(q))).sort(sorts[$('sort').value]);
+  $('empty').hidden=tracks.length>0;
+  const sleeve=(k,name,sub,t)=>{const c=el('canvas',{width:280,height:280}),b=el('button',{onclick(){album=k;draw()}},c,el('b',{textContent:name}),el('small',{textContent:sub}));b.setAttribute('aria-pressed',album===k);cover(c,t,name);return b};
+  const rows={house:[],crate:[]},first=tracks.some(t=>t.remote)?'house':'crate';
+  if(groups.size)rows[first].push(sleeve(null,'All songs',count(tracks.length),null));
+  for(const[k,g]of groups)rows[g[0].remote?'house':'crate'].push(sleeve(k,g[0].album,g[0].albumArtist||count(g.length),g.find(t=>t.art)||g[0]));
+  for(const[id,kids]of Object.entries(rows)){const x=$(id).scrollLeft;$(id).hidden=!kids.length;$(id).replaceChildren(...kids);$(id).scrollLeft=x}
+  $('househ').hidden=first!=='house';$('mineh').hidden=first!=='house'||!rows.crate.length;
+  $('list').replaceChildren(...view.map((t,i)=>{
+    const s=(c,x)=>el('span',{className:c,textContent:x});
+    const li=el('li',{},el('button',{className:'t',onclick(){t===cur?toggle():start(t)}},s('n',i+1),s('s',t.title),s('a',t.artist),s('f',t.bits?`${t.bits}/${+(t.rate/1000).toFixed(1)}`:t.kind),s('d',t.duration?mmss(t.duration):'')),
+      el('button',{className:'x',textContent:'x',onclick(){remove(t)}}));
+    li.lastChild.setAttribute('aria-label','Remove '+t.title);if(t.remote)li.lastChild.remove();li.dataset.id=t.id;return li}));
+  if(tracks.length&&!view.length)$('list').append(el('li',{textContent:'No songs match that search.'}));
+  mark();
+}
+function mark(){for(const li of $('list').children){const on=!!cur&&li.dataset.id===cur.id;li.classList.toggle('on',on);if(li.dataset.id)li.querySelector('.n').textContent=on?'>':[...$('list').children].indexOf(li)+1}}
+async function remove(t){
+  tracks=tracks.filter(x=>x!==t);queue=queue.filter(x=>x!==t);dbDo('readwrite',s=>s.delete(t.id)).catch(()=>{});
+  if(cur===t){au.pause();au.removeAttribute('src');au.load();cur=null;setLabel(null);info()}
+  draw();note(`Removed "${t.title}" from the crate.`,'Undo',()=>{if(!tracks.includes(t)){tracks.push(t);dbDo('readwrite',s=>s.put(t)).catch(()=>{});draw();note('Put back.')}});
+}
+
+/* ---------- playback ---------- */
+const mix=(a,first)=>{a=a.filter(x=>x!==first);for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return first?[first,...a]:a};
+function start(t){queue=shuffle?mix([...view],t):[...view];load(t,true)}
+function load(t,go,at=0){
+  if(!t)return;cur=t;if(!queue.includes(t))queue=shuffle?mix([...view],t):[...view];
+  if(url)URL.revokeObjectURL(url);url=t.remote?null:URL.createObjectURL(t.file);au.src=url??t.src;rate();
+  if(at)au.addEventListener('loadedmetadata',()=>{au.currentTime=at},{once:true});
+  setLabel(t);info();mark();store.set('last',{id:t.id,at});
+  if(go)play();
+}
+function play(){if(!cur){if(view[0])return start(view[0]);$('files').click();return}wake();au.play().catch(e=>{if(e.name!=='AbortError'&&e.name!=='NotSupportedError')note('The browser blocked playback. Press play again.')})}
+function toggle(){au.paused?play():au.pause()}
+function step(d,auto){
+  if(!queue.length)return;
+  if(d<0&&au.currentTime>3){au.currentTime=0;return}
+  let i=queue.indexOf(cur)+d;
+  if(i>=queue.length||i<0){if(auto&&repeat==='off'){au.currentTime=0;return}if(shuffle&&i>0)queue=mix(queue);i=(i+queue.length)%queue.length}
+  load(queue[i],auto||!au.paused);
+}
+function rate(){au.preservesPitch=au.webkitPreservesPitch=false;au.defaultPlaybackRate=au.playbackRate=fast?1.35:1}
+const dur=()=>isFinite(au.duration)&&au.duration||cur?.duration||0;
+function info(){
+  $('title').textContent=cur?cur.title:'Put a record on';
+  $('by').textContent=cur?cur.artist+(cur.album==='Loose records'?'':', '+cur.album):'Add your FLAC files and the needle drops.';
+  $('spec').textContent=cur?(cur.bits?`${cur.kind} ${cur.bits}-bit, ${+(cur.rate/1000).toFixed(1)} kHz`:cur.kind):'';
+  document.title=cur?cur.title+' - '+cur.artist:'Midnight vinyl player';
+  if('mediaSession'in navigator&&cur)try{navigator.mediaSession.metadata=new MediaMetadata({title:cur.title,artist:cur.artist,album:cur.album})}catch{}
+  tick();
+}
+let seeking=false;
+const bar=(e,p,a='=',b='-')=>{const n=Math.max(4,Math.floor(e.clientWidth/9.7)-2),k=Math.round(p*(n-1));e.textContent='['+a.repeat(k)+'o'+b.repeat(n-1-k)+']'};
+function tick(){const d=dur(),p=seeking?$('seek').value/1000:d?au.currentTime/d:0;if(!seeking)$('seek').value=p*1000;bar($('seekt'),clamp(p,0,1));$('t0').textContent=mmss(p*d);$('t1').textContent=mmss(d);$('seek').setAttribute('aria-valuetext',mmss(p*d)+' of '+mmss(d))}
+const seekTo=p=>{if(cur&&dur()){au.currentTime=clamp(p,0,.999)*dur();tick()}};
+let lastSave=0;
+au.ontimeupdate=()=>{tick();if(cur&&Date.now()-lastSave>3000){lastSave=Date.now();store.set('last',{id:cur.id,at:au.currentTime})}};
+au.onloadedmetadata=()=>{rate();if(cur&&!cur.duration&&isFinite(au.duration)){cur.duration=au.duration;if(!cur.remote)dbDo('readwrite',s=>s.put(cur)).catch(()=>{});draw()}tick()};
+au.onplay=au.onpause=()=>{$('play').textContent=au.paused?'play':'pause';if('mediaSession'in navigator)navigator.mediaSession.playbackState=au.paused?'paused':'playing'};
+au.onplaying=listen;
+au.onended=()=>{if(repeat==='one'){au.currentTime=0;play()}else step(1,true)};
+au.onerror=()=>{if(cur&&au.getAttribute('src'))note(`This browser could not play "${cur.title}". ${cur.remote?'Check your connection and try again.':'The file may be damaged or in a format it does not support.'}`)};
+$('seek').oninput=()=>{seeking=true;tick()};$('seek').onchange=()=>{seeking=false;seekTo($('seek').value/1000)};
+$('vol').oninput=()=>{const v=$('vol').value/100;au.volume=v*v;bar($('volt'),v);store.set('vol',v*100)};
+$('play').onclick=toggle;$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+const modes=()=>{$('shuffle').setAttribute('aria-pressed',shuffle);$('repeat').setAttribute('aria-pressed',repeat!=='off');$('repeat').textContent='repeat '+repeat;$('lamp').setAttribute('aria-pressed',lampOn);store.set('shuffle',shuffle);store.set('repeat',repeat);store.set('lamp',lampOn)};
+$('shuffle').onclick=()=>{shuffle=!shuffle;queue=shuffle?mix([...view],cur):[...view];modes()};
+$('repeat').onclick=()=>{repeat={off:'all',all:'one',one:'off'}[repeat];modes()};
+$('lamp').onclick=()=>{lampOn=!lampOn;modes()};
+$('speed').onclick=()=>{fast=!fast;rate();$('speed').textContent=fast?'45 rpm':'33 rpm'};
+if('mediaSession'in navigator)for(const[k,f]of Object.entries({play,pause:()=>au.pause(),nexttrack:()=>step(1),previoustrack:()=>step(-1),seekto:e=>{au.currentTime=e.seekTime}}))try{navigator.mediaSession.setActionHandler(k,f)}catch{}
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT)$/.test(e.target.tagName)&&e.target.type!=='range')return;
+  if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();toggle()}
+  else if(e.target.type==='range')return;
+  else if(e.key==='ArrowRight')e.shiftKey?step(1):au.currentTime+=5;
+  else if(e.key==='ArrowLeft')e.shiftKey?step(-1):au.currentTime-=5;
+});
+
+/* ---------- adding ---------- */
+$('addf').onclick=()=>$('files').click();$('addd').onclick=()=>$('dir').click();
+for(const i of['files','dir'])$(i).onchange=async e=>{const f=[...e.target.files];e.target.value='';await addFiles(f)};
+$('q').oninput=draw;$('sort').onchange=()=>{store.set('sort',$('sort').value);draw()};
+let depth=0;
+addEventListener('dragenter',e=>{if([...e.dataTransfer?.types??[]].includes('Files')){depth++;$('drop').hidden=false}});
+addEventListener('dragleave',()=>{if(depth&&!--depth)$('drop').hidden=true});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',async e=>{
+  e.preventDefault();depth=0;$('drop').hidden=true;
+  const roots=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean),plain=[...e.dataTransfer.files],out=[];
+  const walk=async n=>{if(n.isFile){const f=await new Promise((a,b)=>n.file(a,b));f._p=n.fullPath;out.push(f)}else{const r=n.createReader();for(let l;(l=await new Promise((a,b)=>r.readEntries(a,b))).length;)for(const c of l)await walk(c)}};
+  try{for(const r of roots)await walk(r)}catch{}
+  addFiles(out.length?out:plain);
+});
+
+/* ---------- room sounds + light analysis. The song itself is never routed through this. ---------- */
+let ac=null,ana=null,src=null,bins=null;const amb={};
+function wake(){try{ac??=new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}}
+function listen(){
+  if(!ac||!au.captureStream)return;
+  try{src?.disconnect();ana??=Object.assign(ac.createAnalyser(),{fftSize:256,smoothingTimeConstant:.8});bins??=new Uint8Array(128);src=ac.createMediaStreamSource(au.captureStream());src.connect(ana)}catch{ana=null}
+}
+function ambience(name){
+  wake();if(!ac)return;
+  if(!amb[name]){
+    const n=ac.sampleRate*6,b=ac.createBuffer(2,n,ac.sampleRate);
+    for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0;
+      if(name==='rain')for(let i=0;i<n;i++){l=l*.93+(Math.random()*2-1)*.07;d[i]=l*1.5+(Math.random()*2-1)*.05}
+      else{for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*.012;for(let k=0;k<70;k++){let i=Math.floor(Math.random()*(n-80)),a=Math.random()**3*.8+.05;for(let j=0;j<60;j++)d[i+j]+=a*Math.exp(-j/9)*(Math.random()*2-1)}}}
+    const s=Object.assign(ac.createBufferSource(),{buffer:b,loop:true}),g=ac.createGain();g.gain.value=0;s.connect(g).connect(ac.destination);s.start();amb[name]={g,on:false};
+  }
+  const a=amb[name];a.on=!a.on;$(name).setAttribute('aria-pressed',a.on);a.g.gain.setTargetAtTime(a.on?.35:0,ac.currentTime,.3);
+}
+$('rain').onclick=()=>ambience('rain');$('crackle').onclick=()=>ambience('crackle');
+
+/* ---------- ASCII covers ---------- */
+const RAMP=' .:-=+*#%@',N=64,arts=new Map();
+const hash=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
+const seed=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
+function pattern(name){ // a made-up sleeve for songs without a cover
+  const p=new Uint8ClampedArray(N*N*4),s=seed(name),k=s%3,hue=[[255,170,70],[230,96,60],[214,120,130]][s%7%3];
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const u=x/N-.5,v=y/N-.5,r=Math.hypot(u,v);
+    const b=k===0?(Math.sin(r*40)+1)/2:k===1?(Math.sin(v*26+Math.sin(u*9)*2)+1)/2:(r<.3?.95:.25+(v>0?(Math.sin(v*60)+1)*.2:0));
+    for(let c=0;c<3;c++)p[(y*N+x)*4+c]=hue[c]*(.15+.85*b)}
+  return p}
+async function pixels(t,name){
+  if(!t?.art)return pattern(name);
+  if(arts.has(t.art))return arts.get(t.art);
+  try{const own=t.art instanceof Blob,u=own?URL.createObjectURL(t.art):t.art,im=new Image();im.src=u;await im.decode();
+    const c=el('canvas',{width:N,height:N}),g=c.getContext('2d',{willReadFrequently:true}),m=Math.min(im.naturalWidth,im.naturalHeight);
+    g.drawImage(im,(im.naturalWidth-m)/2,(im.naturalHeight-m)/2,m,m,0,0,N,N);if(own)URL.revokeObjectURL(u);
+    const p=g.getImageData(0,0,N,N).data;arts.set(t.art,p);return p}catch{return pattern(name)}
+}
+const lum=(r,g,b)=>(r*.3+g*.59+b*.11)/255;
+const glyph=b=>RAMP[clamp(Math.floor(Math.pow(b,.7)*9.99),0,9)];
+async function cover(c,t,name){
+  const p=await pixels(t,name),g=c.getContext('2d'),C=40,R=28,w=280/C,h=280/R;
+  g.font=`bold ${h*1.15}px "Courier Prime",monospace`;g.textBaseline='middle';g.textAlign='center';
+  for(let y=0;y<R;y++)for(let x=0;x<C;x++){const i=(Math.floor(y/R*N)*N+Math.floor(x/C*N))*4,[r,q,b]=[p[i],p[i+1],p[i+2]];
+    g.fillStyle=`rgb(${r*.45|0},${q*.4|0},${b*.36|0})`;g.fillRect(x*w,y*h,w+1,h+1);
+    g.fillStyle=`rgb(${Math.min(255,r*1.15+24)|0},${Math.min(255,q*1.08+14)|0},${b|0})`;g.fillText(glyph(lum(r,q,b)),(x+.5)*w,(y+.55)*h)}
+}
+let label=pattern('midnight');
+async function setLabel(t){const n=++pick,p=await pixels(t,t?t.album:'midnight');if(n===pick)label=p}
+
+/* ---------- the room ---------- */
+const cv=$('scene'),g2=cv.getContext('2d');
+let W=0,H=0,cw=8,rh=13,C=0,Rw=0,L={},chs=[],cols=[];
+const warm=Array.from({length:40},(_,i)=>{const b=i/39,s=[[23,12,7],[74,36,16],[158,78,28],[240,158,58],[255,214,120],[255,243,205]],k=Math.min(4.999,b*5),j=Math.floor(k),f=k-j;return`rgb(${s[j].map((v,c)=>Math.round(v+(s[j+1][c]-v)*f))})`});
+const night=Array.from({length:20},(_,i)=>`rgb(${Math.round(18+i*8)},${Math.round(22+i*9.5)},${Math.round(48+i*10)})`);
+const W_=b=>warm[clamp(Math.round(b*39),0,39)],N_=b=>night[clamp(Math.round(b*19),0,19)];
+const put=(x,y,c,k)=>{if(x>=0&&y>=0&&x<C&&y<Rw){chs[y*C+x]=c;cols[y*C+x]=k}};
+const text=(x,y,s,k)=>{[...s].forEach((c,i)=>{if(c!=='~')put(x+i,y,c,k)})};
+function size(){
+  W=$('room').clientWidth;const wide=W>=620;H=Math.round(wide?clamp(W*.5,350,580):W*1.12);
+  cw=clamp(W/150,5,8.4);rh=cw*1.62;C=Math.ceil(W/cw);Rw=Math.ceil(H/rh);
+  const d=Math.min(2,devicePixelRatio||1);cv.width=W*d;cv.height=H*d;cv.style.height=H+'px';g2.setTransform(d,0,0,d,0,0);
+  g2.font=`bold ${rh*1.02}px "Courier Prime",ui-monospace,monospace`;g2.textAlign='center';g2.textBaseline='middle';
+  const R=wide?Math.min(H*.385,W*.205):W*.325,x=W/2-R*.27,y=wide?H*.5:H-R*1.2-rh*2;
+  const x0=x-R*1.13,x1=x+R*1.66,y0=y-R*1.12,y1=y+R*1.12;
+  L={wide,R,x,y,x0,x1,y0,y1,desk:y1,px:x+R*1.41,py:y-R*.745,A:R*1.647,
+    win:wide?[W*.025,H*.07,x0-W*.025,H*.6]:[W*.05,H*.03,W*.5,y0-rh*3.2],
+    lamp:wide?{x:(x1+W)/2,y:H*.4,s:Math.min((W-x1)*.36,95)}:{x:W*.76,y:(y0-rh)*.62,s:W*.12}};
+  L.D=Math.hypot(L.px-x,L.py-y);L.dir=Math.atan2(y-L.py,x-L.px);
+  tick();bar($('volt'),$('vol').value/100);
+}
+const armAt=r=>L.dir-Math.acos(clamp((L.D**2+L.A**2-r*r)/(2*L.D*L.A),-1,1)); // needle radius -> arm angle
+const OUT=.95,INN=.5,REST=1.66;
+let arm=REST,ang=0,vel=0,glow=0,drag=null,bass=0,last=0,lastDraw=0;
+const still=matchMedia('(prefers-reduced-motion:reduce)');
+
+function frame(now){
+  requestAnimationFrame(frame);
+  if(now-lastDraw<(still.matches?500:62))return;
+  const dt=Math.min(.2,(now-last)/1000);last=lastDraw=now;
+  if(cv.getBoundingClientRect().bottom<0)return;
+  const calm=still.matches,T=calm?8:now/1000,on=!au.paused&&!au.ended;
+  vel+=((on?(fast?4.71:3.49):0)-vel)*Math.min(1,dt*2.2);if(!calm)ang=(ang+vel*dt)%TAU;
+  if(ana&&on)ana.getByteFrequencyData(bins);else bins?.fill(0);
+  bass+=((bins?(bins[1]+bins[2]+bins[3])/765:0)-bass)*.4;
+  glow+=((lampOn?1:.12)-glow)*Math.min(1,dt*5);
+  const p=dur()?au.currentTime/dur():0,want=drag??(cur&&(on||au.currentTime>0)?armAt(L.R*(OUT-(OUT-INN)*p)):REST);
+  arm+=(want-arm)*(calm||drag!==null?1:Math.min(1,dt*4));
+  paint(T,on);
+}
+function paint(T,on){
+  const{R,x:rx,y:ry,x0,x1,y0,y1,win,lamp,desk,wide}=L,fl=glow*(1+.035*Math.sin(T*2.1)+.02*Math.sin(T*7.3)+bass*.16);
+  const lit=(x,y)=>{const d=Math.hypot(x-lamp.x,(y-lamp.y)*1.05)/(W*(wide?.46:.62));return fl/(1+d*d*2)+.05};
+  const[wx0,wy0,wx1,wy1]=win,ww=wx1-wx0,wh=wy1-wy0;
+  for(let j=0;j<Rw;j++)for(let i=0;i<C;i++){
+    const x=(i+.5)*cw,y=(j+.5)*rh,n=hash(i,j);let c=' ',k='',b=lit(x,y);
+    // record and deck
+    const dx=x-rx,dy=y-ry,r=Math.hypot(dx,dy)/R;
+    if(r<=1){
+      const a=Math.atan2(dy,dx),q=a-ang;
+      if(r<.035){c='O';k=W_(.95)}
+      else if(r<.43){const u=Math.cos(q)*r/.43,v=Math.sin(q)*r/.43,o=(Math.min(63,(v+1)*32|0)*N+Math.min(63,(u+1)*32|0))*4,l=.5+.62*b;
+        const pr=label[o],pg=label[o+1],pb=label[o+2];c=glyph(Math.max(.12,lum(pr,pg,pb)));k=`rgb(${Math.min(255,(pr*1.1+34)*l)|0},${Math.min(255,(pg+20)*l)|0},${Math.min(255,(pb*.9+8)*l)|0})`}
+      else if(r<.46||r>.975){c=r<.46?'.':'o';k=W_(.3+b*.35)}
+      else{const la=Math.atan2(lamp.y-ry,lamp.x-rx),sh=Math.pow(Math.abs(Math.cos(a-la)),9)+.45*Math.pow(Math.abs(Math.cos(a-la-.75)),22);
+        const ring=Math.floor(r*26),w=hash(ring,Math.floor(((q%TAU+TAU)%TAU)/TAU*22));
+        c=w>.86?'*':w>.55?'~':ring%2?'-':'.';k=W_(.13+sh*(.18+b*.62)+(w>.86?.16:0))}
+    }else if(x>x0&&x<x1&&y>y0&&y<y1){
+      const e=x<x0+cw||x>x1-cw,f=y<y0+rh||y>y1-rh;
+      c=e&&f?'+':e?'|':f?'=':n>.8?':':n>.45?'.':' ';k=W_(e||f?.3+b*.6:.13+b*.46);
+    }
+    // window
+    else if(x>wx0&&x<wx1&&y>wy0&&y<wy1){
+      const u=(x-wx0)/ww,v=(y-wy0)/wh,ex=x<wx0+cw||x>wx1-cw||Math.abs(x-(wx0+wx1)/2)<cw/2,ey=y<wy0+rh||y>wy1-rh||Math.abs(v-.42)*wh<rh/2;
+      if(ex||ey){c=ex&&ey?'+':ex?'|':'-';k=W_(.25+b*.75)}
+      else{
+        const bi=Math.floor(u*9),top=.7-hash(bi,3)*.3,lv=bins?bins[2+bi*5]/255:0;
+        const mr=Math.hypot((u-.76)*ww,(v-.2)*wh)/Math.min(ww,wh*1.2),mc=Math.hypot((u-.72)*ww,(v-.175)*wh)/Math.min(ww,wh*1.2);
+        if(v>top){const wn=(i+j*2)%3===0&&hash(i*3,j*5)>.25,h=(1-v)/(1-top);
+          if(wn&&(on&&ana?h<.3+lv:hash(i,j+Math.floor(T/9+n*9))>.5)){c='#';k=W_(.68+lv*.3)}else{c=':';k=N_(.26)}}
+        else if(mr<.11&&mc>.09){c='@';k=W_(.86)}
+        else{const s=hash(i,j+91);if(s>.975){c=Math.sin(T*2+n*30)>0?'*':'.';k=N_(.75)}else{c=n>.8?'.':' ';k=N_(.2)}}
+        const fall=(j-Math.floor(T*13+hash(i,7)*60)+6000)%23;
+        if(hash(i,21)>.52&&fall<2){c=fall?'/':"'";k=N_(.85)}
+      }
+    }
+    // desk
+    else if(y>desk){c=y<desk+rh?'=':hash(Math.floor(i/7),j)>.5?'-':n>.7?'~':'_';k=W_(y<desk+rh?.3+b*.6:.12+b*.5)}
+    // wall in lamplight, drifting slowly
+    else{const s=b*.8+(hash(i,j+Math.floor(T*.7+n*20))-.5)*.2;c=RAMP[clamp(Math.floor(s*8.5),0,7)];k=W_(.05+b*.62)}
+    // lamp
+    const lx=(x-lamp.x)/lamp.s,ly=(y-lamp.y)/lamp.s;
+    if(ly>-.75&&ly<.35&&Math.abs(lx)<.5+(ly+.75)*.45){const e=Math.abs(lx)>.5+(ly+.75)*.45-cw/lamp.s*1.1;c=e?(lx<0?'/':'\\'):ly>.35-rh/lamp.s?'=':n>.5?'#':'%';k=W_((e?.62:.8-Math.abs(lx)*.12)*(.35+.65*fl)+.1*fl)}
+    else if(wide&&ly>=.35&&y<desk&&Math.abs(lx)<.07+(y>desk-rh*1.2?.42:0)){c=y>desk-rh*1.2?'=':'|';k=W_(.25+.5*fl)}
+    else if(!wide&&ly<=-.75&&Math.abs(x-lamp.x)<cw/2){c='|';k=W_(.4)}
+    else if(ly>=.35&&ly<.35+rh/lamp.s*1.2&&Math.abs(lx)<.2){c='o';k=W_(.4+.6*fl)}
+    chs[j*C+i]=c;cols[j*C+i]=k;
+  }
+  // cat, with a slow tail and the odd blink
+  const cr=Math.floor((wide?desk:y0)/rh),cc=Math.floor((wide?win[0]+ww*.18:win[0]+ww*.35)/cw),tail=Math.sin(T*1.6)>0,eye=T%9<1.6?'o.o':'-.-',ck=W_(.62+.25*glow);
+  text(cc,cr-4,' /\\_/\\ ',ck);text(cc,cr-3,`( ${eye} )`,ck);text(cc,cr-2,tail?'(  u u)_/':'(  u u)  ',ck);text(cc,cr-1,tail?'(_____) ':'(_____)_)',ck);
+  if(eye==='-.-'){const z=Math.floor(T*1.3)%4;text(cc+8+z,cr-5-z,z%2?'z':'Z',W_(.6))}
+  // tea by the lamp
+  if(wide){const mc=Math.floor((x1+(W-x1)*.1)/cw),mk=W_(.45+.45*glow);text(mc,cr-3,'._____.',mk);text(mc,cr-2,'|     |)',mk);text(mc,cr-1,'|_____|',mk);
+    for(let s=0;s<4;s++)put(mc+2+Math.round(Math.sin(T*1.5+s*1.1)*1.1)+(s%2),cr-4-s,s%2?'(':')',W_(.55-s*.09))}
+  // tonearm
+  const cx=Math.cos(arm),sy=Math.sin(arm),st=Math.min(cw,rh)*.5,bend=Math.abs(cx)<.22?'|':cx<0?'/':'\\';
+  for(let d=-R*.2;d<L.A;d+=st){const x=L.px+cx*d,y=L.py+sy*d,head=d>L.A-R*.17,wt=d<-R*.05;
+    put(Math.floor(x/cw),Math.floor(y/rh),wt||head?'#':bend,W_(head?1:.9));if(head||wt)put(Math.floor(x/cw)+1,Math.floor(y/rh),'#',W_(.85))}
+  text(Math.floor(L.px/cw)-1,Math.floor(L.py/rh),'(O)',W_(1));
+  // notes drifting up
+  if(on)for(let i=0;i<7;i++){const q=(T*.11+i/7)%1,x=rx+(hash(i,2)-.5)*R*2.6+Math.sin(T+i*2)*14,y=ry-R*.5-q*(ry-R*.2);put(Math.floor(x/cw),Math.floor(y/rh),i%2?'\u266A':'\u266B',W_(1-q*.45))}
+  g2.fillStyle='#170c07';g2.fillRect(0,0,W,H);
+  const halo=g2.createRadialGradient(lamp.x,lamp.y,0,lamp.x,lamp.y,W*(wide?.55:.8));halo.addColorStop(0,`rgba(255,166,56,${.46*fl})`);halo.addColorStop(.35,`rgba(196,96,28,${.22*fl})`);halo.addColorStop(1,'rgba(60,25,10,0)');
+  g2.fillStyle=halo;g2.fillRect(0,0,W,H);
+  g2.fillStyle='rgba(12,16,42,.82)';g2.fillRect(wx0,wy0,ww,wh);
+  g2.fillStyle='rgba(28,14,8,.6)';g2.fillRect(x0,y0,x1-x0,y1-y0);
+  g2.fillStyle='rgba(8,4,3,.9)';g2.beginPath();g2.arc(rx,ry,R,0,TAU);g2.fill();
+  let k0='';for(let j=0,o=0;j<Rw;j++)for(let i=0;i<C;i++,o++){if(chs[o]===' ')continue;if(cols[o]!==k0)g2.fillStyle=k0=cols[o];g2.fillText(chs[o],(i+.5)*cw,(j+.55)*rh)}
+}
+/* needle: drag the arm, or tap the grooves */
+const spot=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+const onArm=(x,y)=>{const c=Math.cos(arm),s=Math.sin(arm),d=(x-L.px)*c+(y-L.py)*s,o=Math.abs((y-L.py)*c-(x-L.px)*s);return d>L.A*.3&&d<L.A+20&&o<22};
+const onLamp=(x,y)=>Math.abs(x-L.lamp.x)<L.lamp.s&&Math.abs(y-L.lamp.y)<L.lamp.s;
+const toP=r=>(OUT-r/L.R)/(OUT-INN);
+cv.onpointerdown=e=>{const[x,y]=spot(e),r=Math.hypot(x-L.x,y-L.y);
+  if(onArm(x,y)){drag=arm;cv.setPointerCapture(e.pointerId);e.preventDefault()}
+  else if(onLamp(x,y))$('lamp').click();
+  else if(r<L.R*.45)toggle();
+  else if(r<L.R&&cur){seekTo(toP(r));play()}};
+cv.addEventListener('touchstart',e=>{const t=e.touches[0];if(onArm(...spot(t)))e.preventDefault()},{passive:false});
+cv.onpointermove=e=>{const[x,y]=spot(e);
+  if(drag!==null)drag=clamp(Math.atan2(y-L.py,x-L.px),1.6,armAt(L.R*INN));
+  else cv.style.cursor=onArm(x,y)?'grab':onLamp(x,y)||Math.hypot(x-L.x,y-L.y)<L.R?'pointer':''};
+cv.onpointerup=()=>{if(drag===null)return;const a=drag;drag=null;
+  if(a<armAt(L.R*1.02)){au.pause();if(cur)au.currentTime=0}
+  else if(cur){const r=Math.sqrt(L.D**2+L.A**2-2*L.D*L.A*Math.cos(L.dir-a));seekTo(toP(r));play()}else play()};
+cv.onpointercancel=()=>{drag=null};
+
+/* ---------- begin ---------- */
+$('vol').value=store.get('vol',85);$('vol').oninput();$('sort').value=store.get('sort','album');if(!$('sort').value)$('sort').value='album';
+modes();const ro=new ResizeObserver(size);ro.observe($('room'));size();
+document.fonts?.ready.then(size);requestAnimationFrame(frame);info();
+const house=fetch('songs/playlist.json').then(r=>r.ok?r.json():[]).then(a=>a.map((t,i)=>({id:'house|'+t.file,title:t.title||t.file,artist:t.artist||'Unknown artist',album:t.album||'Loose records',albumArtist:t.albumArtist||t.artist||'',no:t.no||i+1,disc:t.disc||1,duration:t.duration||0,rate:0,bits:0,kind:t.kind||t.file.split('.').pop().toUpperCase(),art:t.cover?'songs/'+encodeURIComponent(t.cover):null,src:'songs/'+encodeURIComponent(t.file),remote:true,added:0}))).catch(()=>[]);
+const mine=dbDo('readonly',s=>s.getAll()).catch(()=>{note('This browser is not letting the page save songs, so you will need to add them each visit.');return[]});
+Promise.all([house,mine]).then(([h,m])=>{const have=new Set(tracks.map(t=>t.id));tracks.push(...[...h,...m].filter(t=>!have.has(t.id)));draw();
+  const l=store.get('last',null),t=tracks.find(t=>t.id===l?.id)||view.find(t=>t.remote);if(t&&!cur){queue=[...view];load(t,false,t.id===l?.id?l.at:0)}});
+}
+</script>
+</body></html>
